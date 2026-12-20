@@ -147,6 +147,8 @@ public class RedisIntegrationConfig {
     @Bean
     public IntegrationFlow redisRoutingFlow() {
         return IntegrationFlow.from("redisInputChannel")
+                // 비동기 채널(ExecutorChannel) 뒤 핸들러 예외도 redisErrorChannel로 가도록 헤더에 지정
+                .enrichHeaders(h -> h.errorChannel("redisErrorChannel"))
                 .route(Message.class, msg -> {
                     String topic = (String) msg.getHeaders().get(REDIS_MESSAGE_SOURCE);
                     if (topic.startsWith(GAME_PREFIX)) return "gameMessageChannel";
@@ -245,16 +247,19 @@ public class RedisIntegrationConfig {
                     }
 
                     try {
-                        if (t.getMessage() != null && t.getMessage().contains("userId")) {
-                            RedisMessage redisMessage = objectMapper.readValue(t.getMessage(), RedisMessage.class);
-                            String userId = redisMessage.userId();
-
-                            ExceptionRes dto = (t instanceof CustomException ce)
-                                    ? ExceptionRes.from(ce.getExceptionCode())
+                        // 원본 메시지(payload)에서 수신자 userId를 꺼낸다
+                        String userId = null;
+                        if (t instanceof org.springframework.messaging.MessagingException me && me.getFailedMessage() != null) {
+                            RedisMessage original = objectMapper.convertValue(me.getFailedMessage().getPayload(), RedisMessage.class);
+                            userId = original.userId();
+                        }
+                        Throwable cause = (t.getCause() != null) ? t.getCause() : t;
+                        if (userId != null) {
+                            ExceptionRes dto = (cause instanceof CustomException ce) ? ExceptionRes.from(ce.getExceptionCode())
+                                    : (cause instanceof socket_server.common.exception.SocketCustomException se) ? ExceptionRes.from(se.getExceptionCode())
                                     : ExceptionRes.from(GlobalExceptionCode.INTERNAL_SERVER_ERROR);
-
                             template.convertAndSend(ERROR_CHANNEL_PREFIX+ERROR_DEFAULT_CHANEL+userId, dto);
-                            log.debug("🚨 에러 메시지 전송 완료 → /user/{}/queue/errors", userId);
+                            log.debug("🚨 에러 메시지 전송 완료 → /user/queue/errors/{}", userId);
                         } else {
                             log.warn("❌ [redisErrorFlow] userId 추출 실패. 메시지 내용: {}", t.getMessage());
                         }
