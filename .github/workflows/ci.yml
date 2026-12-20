@@ -45,9 +45,9 @@ jobs:
       - name: Clean old docs
         run: rm -rf gotcha-socket/src/main/resources/static.docs gotcha-socket/src/main/resources/static/docs
 
-      # 3. AsyncAPI CLI 전역 설치 (최신 버전)
+      # 3. AsyncAPI CLI 전역 설치 (Node 18, html-template 3.0.0과 호환되는 버전으로 고정)
       - name: Install AsyncAPI CLI
-        run: npm install -g @asyncapi/cli@latest
+        run: npm install -g @asyncapi/cli@3.6.0
 
       # 4. AsyncAPI → HTML 문서 자동 생성
       - name: Generate HTML Docs
